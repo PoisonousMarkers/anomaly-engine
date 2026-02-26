@@ -1,0 +1,25 @@
+data_sources:
+  - name: primary
+    url: "http://localhost:8000/api/data"
+    poll_interval_seconds: 60
+
+detection:
+  z_score_threshold: 3.0
+  isolation_forest:
+    contamination: 0.05
+    n_estimators: 100
+  window_size: 100
+
+alerts:
+  enabled: true
+  webhook_url: "http://localhost:8000/api/alerts"
+  cooldown_seconds: 300
+
+dashboard:
+  host: "0.0.0.0"
+  port: 8050
+  refresh_interval_seconds: 5
+
+logging:
+  level: "INFO"
+  file: "anomaly_engine.log"
