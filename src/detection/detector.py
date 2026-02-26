@@ -24,5 +24,5 @@ def detect_anomalies(data_frame: pd.DataFrame, contamination: float = 0.05, n_es
     isolation_forest.fit(numeric_data)
     anomalies = isolation_forest.predict(numeric_data)
 
-    data_frame["anomaly"] = anomalies == -1
+    data_frame["anomaly"] = anomalies
     return data_frame
