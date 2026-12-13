@@ -2,6 +2,12 @@ data_source:
   name: toronto
   latitude: 43.65
   longitude: -79.38
+  # Optional second station about 20 km away. Comparing the two exposes slow drift,
+  # which no single sensor can tell apart from weather. Remove this block to run without it.
+  reference:
+    name: toronto pearson
+    latitude: 43.68
+    longitude: -79.63
   # replay: stream archived weather at high speed, with sensor faults injected (good for demos)
   # live:   poll Open-Meteo for the newest hourly reading
   mode: replay

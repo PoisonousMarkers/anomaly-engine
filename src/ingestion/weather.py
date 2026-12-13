@@ -102,3 +102,25 @@ def fetch_weather_history(lat, lon, start_date, end_date, cache_path=None):
         Path(cache_path).parent.mkdir(parents=True, exist_ok=True)
         data_frame.to_csv(cache_path)
     return data_frame
+
+
+REFERENCE_SUFFIX = "_ref"
+
+
+def reference_column(channel):
+    """Name of the column holding the reference station's value for a channel."""
+    return f"{channel}{REFERENCE_SUFFIX}"
+
+
+def join_reference(primary, reference):
+    """
+    Put a reference station's readings next to the primary station's.
+    Returns the primary frame with one extra ``<channel>_ref`` column per
+    channel. Timestamps the reference lacks are left as NaN rather than
+    dropped: a gap in the reference must not hide a reading from the detectors.
+    """
+    joined = primary.copy()
+    aligned = reference.reindex(primary.index)
+    for channel in CHANNELS:
+        joined[reference_column(channel)] = aligned[channel]
+    return joined

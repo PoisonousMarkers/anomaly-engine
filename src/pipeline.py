@@ -12,7 +12,8 @@ from src.detection.engine import AnomalyEngine
 from src.evaluation.metrics import CONFIRM_HOURS
 from src.ingestion.faults import FAULT_KINDS, inject_faults
 from src.ingestion.stream import live_source, replay_source
-from src.ingestion.weather import CHANNELS, WeatherDataError, fetch_recent_weather, fetch_weather_history
+from src.ingestion.weather import (CHANNELS, WeatherDataError, fetch_recent_weather, fetch_weather_history,
+                                   join_reference)
 
 logger = logging.getLogger(__name__)
 
@@ -59,13 +60,19 @@ class Pipeline:
         """Fetch history, train the detectors and build the reading source. Blocking."""
         source = self.config["data_source"]
         latitude, longitude = source["latitude"], source["longitude"]
+        reference = source.get("reference")   # optional second station to compare against
 
         if self.mode == "replay":
             replay = source["replay"]
-            frame = fetch_weather_history(
-                latitude, longitude, replay["start_date"], replay["end_date"],
-                cache_path=DATA_DIR / f"replay_{replay['start_date']}_{replay['end_date']}.csv",
-            )
+            def history_for(place):
+                # The cache name carries the coordinates, so changing the location refetches.
+                name = f"replay_{place['latitude']}_{place['longitude']}_{replay['start_date']}_{replay['end_date']}.csv"
+                return fetch_weather_history(place["latitude"], place["longitude"], replay["start_date"],
+                                             replay["end_date"], cache_path=DATA_DIR / name)
+
+            frame = history_for(source)
+            if reference:
+                frame = join_reference(frame, history_for(reference))
             warmup_rows = replay["warmup_days"] * 24
             history, stream = frame.iloc[:warmup_rows], frame.iloc[warmup_rows:]
             if len(stream) == 0:
@@ -87,10 +94,17 @@ class Pipeline:
             self.engine.fit(history)
             self._source = replay_source(stream, replay.get("readings_per_second", 4))
         elif self.mode == "live":
-            history = fetch_recent_weather(latitude, longitude, past_days=LIVE_HISTORY_DAYS)
+            def fetch(latitude, longitude, past_days):
+                frame = fetch_recent_weather(latitude, longitude, past_days)
+                if reference:
+                    frame = join_reference(frame, fetch_recent_weather(
+                        reference["latitude"], reference["longitude"], past_days))
+                return frame
+
+            history = fetch(latitude, longitude, LIVE_HISTORY_DAYS)
             self.engine.fit(history)
             self._source = live_source(latitude, longitude, source.get("poll_interval_seconds", 60),
-                                       after=history.index[-1])
+                                       after=history.index[-1], fetch=fetch)
         else:
             raise ValueError(f"Unknown data_source.mode: {self.mode!r} (use 'replay' or 'live')")
 
