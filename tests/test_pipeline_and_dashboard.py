@@ -152,3 +152,32 @@ def test_live_source_yields_only_new_readings_and_survives_errors():
 
     # Rows up to `after` are skipped, the failed poll is retried, and nothing repeats.
     assert [timestamp for timestamp, _ in items] == list(frame.index[3:6])
+
+
+def test_snapshot_reports_the_reference_only_when_it_is_in_use(config, pipeline):
+    # No reference configured: the dashboard is told to hide the reference chart.
+    snapshot = pipeline.snapshot()
+    assert snapshot["thresholds"]["reference"] is None
+    assert snapshot["source"]["reference"] is None
+
+    config["data_source"]["reference"] = {"name": "neighbour", "latitude": 1.1, "longitude": 2.1}
+    config["detection"]["reference_threshold"] = 7.0
+    with_reference = Pipeline(config)
+    history = make_weather(days=34)
+    neighbour = make_weather(days=34, seed=1)
+    history = history.assign(temperature_ref=neighbour["temperature"],
+                             relative_humidity_ref=neighbour["relative_humidity"])
+    with_reference.engine.fit(history.iloc[:720])
+
+    async def run():
+        for timestamp, row in history.iloc[720:725].iterrows():
+            await with_reference.step(timestamp, row.to_dict())
+
+    asyncio.run(run())
+
+    snapshot = with_reference.snapshot()
+    assert snapshot["thresholds"]["reference"] == 7.0
+    assert snapshot["source"]["reference"] == "neighbour"
+    latest = snapshot["history"][-1]
+    assert set(latest["reference_values"]) == {"temperature", "relative_humidity"}
+    assert latest["reference_scores"]["temperature"] is not None

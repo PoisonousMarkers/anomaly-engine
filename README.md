@@ -23,7 +23,7 @@ On held-out data the three detectors together catch **84% of injected sensor fau
 | Ingestion | Hourly temperature and humidity from [Open-Meteo](https://open-meteo.com), either polled live or replayed from the archive at high speed. A second, nearby location is fetched alongside as a reference. Replay can inject sensor faults with known ground truth. | `src/ingestion/` |
 | Detection | Three detectors score every reading. A reading is anomalous if any of them fires, and each flag comes with a plain-language reason. | `src/detection/` |
 | Alerts | One JSON webhook per fault. A cooldown per detector and channel turns a sensor that is stuck for twenty hours into one alert, not twenty. | `src/alerts/` |
-| Dashboard | FastAPI app that pushes each reading to the browser over a WebSocket. Shows the readings, what was flagged, both detector scores against their thresholds, and the alert feed. | `src/dashboard/` |
+| Dashboard | FastAPI app that pushes each reading to the browser over a WebSocket. Shows the readings, what was flagged, every detector score against its threshold, the reference station behind each reading, and the alert feed. | `src/dashboard/` |
 | Benchmark | Measures the detectors on two years of real data with injected faults, and produces every number and figure below. | `src/evaluation/` |
 
 ## Quick start
@@ -36,10 +36,10 @@ pip install -r requirements.txt
 python main.py                  # replay demo, then open http://127.0.0.1:8050
 python main.py --mode live      # poll live weather instead
 python main.py benchmark        # reproduce results/
-pytest                          # 89 tests
+pytest                          # 90 tests
 ```
 
-The replay demo streams about three months of Toronto weather in about five minutes with faults injected, so there is something to see straight away. Live mode trains on the last 60 days and then scores each new hourly reading as it is published.
+The replay demo trains on a year of Toronto weather, then streams the following three months in about five minutes with faults injected, so there is something to see straight away. Live mode trains on the last 60 days and then scores each new hourly reading as it is published.
 
 ## How detection works
 
@@ -113,6 +113,7 @@ With the shipped thresholds, temperature spikes of 5 °C or more are caught ever
 ### What it does not do
 
 - **Drift needs a reference, and mine is an easy one.** Without the second station drift detection is 2%. Both series here come from the same weather reanalysis, so they agree with each other more closely than two physical sensors would, and the 78% is probably optimistic for real hardware. A fault that hits both stations at once, or a real local effect such as a lake breeze reaching one and not the other, would also confuse it.
+- **The reference detector needs a full year of history.** The two stations disagree almost three times as much in May and June as in December. My first demo config trained on 60 days of spring data, learned an inflated scale, and missed every drift in the replay. Training on a year fixed it, and live mode, which trains on the last 60 days, will be less sensitive to drift than the benchmark for the same reason.
 - **About one drift in five is still missed.** These are the smaller, slower ramps that stay inside the normal disagreement between the two sites.
 - **The faults are synthetic.** The data is real but the failures are injected, with sizes I chose. The spike sensitivity curve is there so the result does not depend on that choice.
 - **One location, one test period.** The ± spread across runs (about ±7 points on detection rate) reflects where faults land, not different weather. Performance in a climate with sharper natural swings could differ.
@@ -143,7 +144,7 @@ anomaly-engine/
 │   ├── dashboard/           # FastAPI app and the single-page dashboard
 │   ├── evaluation/          # event-level metrics, benchmark, figures
 │   └── pipeline.py          # wires source, engine, alerts and subscribers together
-├── tests/                   # 89 tests, no network needed
+├── tests/                   # 90 tests, no network needed
 ├── data/                    # cached benchmark data, so results are reproducible offline
 └── results/                 # metrics.json and the figures above
 ```

@@ -205,7 +205,8 @@ class Pipeline:
         return {
             **self.stats(),
             "mode": self.mode,
-            "source": {"name": source.get("name"), "latitude": source["latitude"], "longitude": source["longitude"]},
+            "source": {"name": source.get("name"), "latitude": source["latitude"], "longitude": source["longitude"],
+                       "reference": (source.get("reference") or {}).get("name") if self.engine.has_reference else None},
             "channels": self.engine.channels,
             "thresholds": {
                 "z_score": self.engine.z_score_threshold,

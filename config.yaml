@@ -13,9 +13,9 @@ data_source:
   mode: replay
   poll_interval_seconds: 60        # live mode
   replay:
-    start_date: "2025-05-01"
+    start_date: "2024-07-01"
     end_date: "2025-09-30"
-    warmup_days: 60                # history used to train the detectors before streaming starts
+    warmup_days: 365          # train on a full year so the detectors have seen every season
     readings_per_second: 8
     inject_faults: true
     fault_seed: 3

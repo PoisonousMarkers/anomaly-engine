@@ -16,6 +16,8 @@
     --text-2: #666666;
     --series: #257de0;
     --series-2: #f47230;
+    --series-3: #00b894;
+    --reference: #a3a3a0;
     --critical: #dc3c3d;
     --critical-wash: rgba(220, 60, 61, 0.12);
     --good: #0aac23;
@@ -32,6 +34,8 @@
       --text-2: #9c9c9c;
       --series: #338ced;
       --series-2: #e76624;
+      --series-3: #00a888;
+      --reference: #6f6f6f;
       --critical: #eb6263;
       --critical-wash: rgba(235, 98, 99, 0.18);
     }
@@ -63,7 +67,7 @@
 
   .layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; align-items: start; }
   .charts { display: grid; gap: 12px; }
-  .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
   .panel { padding: 14px 16px 8px; min-width: 0; }
   .panel h2 { font-size: 14px; margin: 0; font-weight: 600; }
   .panel .hint { color: var(--text-2); font-size: 12.5px; }
@@ -72,6 +76,7 @@
   .legend { display: flex; gap: 16px; flex-wrap: wrap; color: var(--text-2); font-size: 12.5px; margin: 0 0 12px; }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
   .key-line { width: 16px; height: 2px; background: var(--series); }
+  .key-ref { width: 16px; height: 2px; background: var(--reference); }
   .key-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--critical); }
   .key-band { width: 16px; height: 10px; background: var(--critical-wash); border-radius: 2px; }
   .key-dash { width: 16px; border-top: 2px dashed var(--text-2); }
@@ -111,6 +116,7 @@
 
   <div class="legend" aria-hidden="true">
     <span><i class="key-line"></i>Reading</span>
+    <span id="legend-reference"><i class="key-ref"></i>Reference station</span>
     <span><i class="key-dot"></i>Flagged as anomalous</span>
     <span id="legend-fault"><i class="key-band"></i>Injected fault (ground truth)</span>
     <span><i class="key-dash"></i>Detector threshold</span>
@@ -123,6 +129,7 @@
       <div class="scores">
         <section class="panel"><h2>Z-score detector</h2><div class="hint">Largest |z| of curvature across channels</div><div class="chart small" id="c-z"></div></section>
         <section class="panel"><h2>Isolation Forest detector</h2><div class="hint">Anomaly score, higher is more unusual</div><div class="chart small" id="c-forest"></div></section>
+        <section class="panel" id="panel-reference"><h2>Reference detector</h2><div class="hint">Largest drift away from the reference station</div><div class="chart small" id="c-reference"></div></section>
       </div>
     </div>
     <aside class="panel feed" aria-label="Alerts">
@@ -169,12 +176,19 @@ function drawChannel(channel) {
     annotations.push({ x: fault.start, xref: "x", y: 1, yref: "paper", text: fault.kind, showarrow: false, xanchor: "left", yanchor: "top",
                        font: { size: 11, color: css("--text-2") } });
   }
-  Plotly.react("c-" + channel, [
+  const reference = state.history.map((r) => (r.reference_values || {})[channel] ?? null);
+  const traces = [];
+  if (state.thresholds.reference) {
+    // Drawn first so the sensor's own line sits on top of it.
+    traces.push({ x, y: reference, mode: "lines", name: "reference", line: { color: css("--reference"), width: 1.5 },
+                  hovertemplate: "%{y:.1f}<extra>reference station</extra>" });
+  }
+  traces.push(
     { x, y, mode: "lines", name: nice(channel), line: { color: css("--series"), width: 2 }, hovertemplate: "%{y:.1f}<extra>" + nice(channel) + "</extra>" },
     { x: flagged.map((r) => r.timestamp), y: flagged.map((r) => r.values[channel]), mode: "markers", name: "flagged",
       marker: { color: css("--critical"), size: 9, line: { color: css("--surface"), width: 2 } },
-      text: flagged.map((r) => r.reasons.join("<br>")), hovertemplate: "%{text}<extra>flagged</extra>" },
-  ], baseLayout({ shapes, annotations }), plotConfig);
+      text: flagged.map((r) => r.reasons.join("<br>")), hovertemplate: "%{text}<extra>flagged</extra>" });
+  Plotly.react("c-" + channel, traces, baseLayout({ shapes, annotations }), plotConfig);
 }
 
 function drawScore(id, values, threshold, color, label) {
@@ -184,7 +198,7 @@ function drawScore(id, values, threshold, color, label) {
   Plotly.react(id, [
     { x, y, mode: "lines", name: label, line: { color, width: 2 }, hovertemplate: "%{y:.2f}<extra>" + label + "</extra>" },
   ], baseLayout({
-    yaxis: { gridcolor: css("--grid"), zeroline: false, range: id === "c-z" ? [0, cap] : null },
+    yaxis: { gridcolor: css("--grid"), zeroline: false, range: id === "c-forest" ? null : [0, cap] },
     shapes: threshold ? [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: threshold, y1: threshold, line: { color: css("--text-2"), width: 1.5, dash: "dash" } }] : [],
   }), plotConfig);
 }
@@ -198,6 +212,13 @@ function drawAll() {
   });
   drawScore("c-z", zMax, state.thresholds.z_score, css("--series"), "max |z|");
   drawScore("c-forest", state.history.map((r) => r.forest_score), state.thresholds.forest, css("--series-2"), "forest score");
+  if (state.thresholds.reference) {
+    const drift = state.history.map((r) => {
+      const scores = Object.values(r.reference_scores || {}).filter((v) => v !== null).map(Math.abs);
+      return scores.length ? Math.max(...scores) : null;
+    });
+    drawScore("c-reference", drift, state.thresholds.reference, css("--series-3"), "max |drift|");
+  }
 }
 
 function alertItem(alert) {
@@ -247,7 +268,11 @@ async function loadSnapshot() {
                          thresholds: snapshot.thresholds, channels: snapshot.channels, limit: snapshot.history_limit });
   const where = snapshot.source.name ? snapshot.source.name[0].toUpperCase() + snapshot.source.name.slice(1) : "";
   $("subtitle").textContent = (where ? where + " weather" : "Weather") + " (" + snapshot.source.latitude + ", " + snapshot.source.longitude + ") · " +
-    (snapshot.mode === "replay" ? "accelerated replay of archived data with injected sensor faults" : "live hourly readings");
+    (snapshot.mode === "replay" ? "accelerated replay of archived data with injected sensor faults" : "live hourly readings") +
+    (snapshot.source.reference ? " · compared against " + snapshot.source.reference.replace(/\b\w/g, (c) => c.toUpperCase()) : "");
+  const hasReference = Boolean(snapshot.thresholds.reference);
+  $("panel-reference").style.display = hasReference ? "" : "none";
+  $("legend-reference").style.display = hasReference ? "" : "none";
   const replay = snapshot.faults.length > 0;
   $("tile-faults").style.visibility = replay ? "visible" : "hidden";
   $("legend-fault").style.display = replay ? "" : "none";
