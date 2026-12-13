@@ -1,5 +1,7 @@
 # Anomaly Engine
 
+[![tests](https://github.com/PoisonousMarkers/anomaly-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/PoisonousMarkers/anomaly-engine/actions/workflows/tests.yml)
+
 A real-time anomaly detection system for sensor streams. It ingests weather readings, detects sensor faults with a statistical detector and a machine learning detector running side by side, sends webhook alerts, and shows everything on a live dashboard.
 
 ![Live dashboard replaying archived weather with injected sensor faults](docs/dashboard.png)
