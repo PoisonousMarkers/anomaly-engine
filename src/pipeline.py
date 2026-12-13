@@ -40,6 +40,7 @@ class Pipeline:
             window_size=detection["window_size"],
             contamination=detection["isolation_forest"]["contamination"],
             n_estimators=detection["isolation_forest"]["n_estimators"],
+            reference_threshold=detection.get("reference_threshold"),
         )
         self.dispatcher = AlertDispatcher(
             webhook_url=alerts.get("webhook_url"),
@@ -209,6 +210,7 @@ class Pipeline:
             "thresholds": {
                 "z_score": self.engine.z_score_threshold,
                 "forest": self.engine.forest_threshold,
+                "reference": self.engine.reference_threshold if self.engine.has_reference else None,
             },
             "history": list(self.history),
             "history_limit": self.history.maxlen,

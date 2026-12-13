@@ -4,7 +4,8 @@ The two detectors cover different failures. The z-score watches the curvature
 (second difference) of each channel and reacts to a spike or a burst of noise
 within a reading or two. The Isolation Forest looks at all engineered features
 of all channels at once and picks up the patterns a z-score cannot see, above
-all a stuck sensor.
+all a stuck sensor. When the data carries a reference station (``<channel>_ref``
+columns), a third detector compares the two and catches slow drift.
 
 ``score_frame`` scores a whole dataframe; ``process`` scores one new reading
 against a rolling buffer by calling the same code, so batch and streaming
@@ -18,6 +19,7 @@ import pandas as pd
 from sklearn.ensemble import IsolationForest
 
 from src.detection.features import FEATURE_LOOKBACK, VOLATILITY_HOURS, build_features, curvature
+from src.detection.reference import REFERENCE_LOOKBACK, SMOOTHING_HOURS, reference_deviation
 from src.detection.zscore import rolling_zscore
 
 
@@ -29,6 +31,8 @@ class Detection:
     z_scores: dict = field(default_factory=dict)
     forest_score: float | None = None
     forest_threshold: float | None = None
+    reference_values: dict = field(default_factory=dict)   # the reference station's readings, if any
+    reference_scores: dict = field(default_factory=dict)   # z of the drift away from the reference
     is_anomaly: bool = False
     detectors: list = field(default_factory=list)   # which detectors fired
     channels: list = field(default_factory=list)    # which channels they point at
@@ -47,6 +51,8 @@ class Detection:
             "z_scores": {k: clean(v) for k, v in self.z_scores.items()},
             "forest_score": clean(self.forest_score),
             "forest_threshold": clean(self.forest_threshold),
+            "reference_values": {k: clean(v) for k, v in self.reference_values.items()},
+            "reference_scores": {k: clean(v) for k, v in self.reference_scores.items()},
             "is_anomaly": bool(self.is_anomaly),
             "detectors": list(self.detectors),
             "channels": list(self.channels),
@@ -56,7 +62,8 @@ class Detection:
 
 class AnomalyEngine:
     def __init__(self, channels: list[str], z_score_threshold: float = 3.0, window_size: int = 100,
-                 contamination: float = 0.05, n_estimators: int = 100, random_state: int = 42):
+                 contamination: float = 0.05, n_estimators: int = 100, random_state: int = 42,
+                 reference_threshold: float | None = None, reference_suffix: str = "_ref"):
         """
         Args:
             channels: Numeric columns to monitor.
@@ -65,6 +72,10 @@ class AnomalyEngine:
             contamination: Share of the training data the forest may call anomalous;
                 it sets the forest's score threshold.
             n_estimators: Number of trees in the Isolation Forest.
+            reference_threshold: Flag a reading when a channel has moved this many robust
+                standard deviations away from its reference station. None turns the
+                reference detector off; it is also off when the history has no reference.
+            reference_suffix: Column suffix of the reference station's readings.
         """
         self.channels = list(channels)
         self.z_score_threshold = z_score_threshold
@@ -72,6 +83,10 @@ class AnomalyEngine:
         self.contamination = contamination
         self.n_estimators = n_estimators
         self.random_state = random_state
+        self.reference_threshold = reference_threshold
+        self.reference_columns = {channel: f"{channel}{reference_suffix}" for channel in self.channels}
+        self.has_reference = False
+        self._reference_scale: dict[str, float] = {}
 
         self.forest: IsolationForest | None = None
         self.forest_threshold: float | None = None
@@ -101,7 +116,21 @@ class AnomalyEngine:
         mad = (features - self._feature_center).abs().median()
         self._feature_scale = (1.4826 * mad).replace(0.0, np.nan).fillna(features.std()).replace(0.0, 1.0)
 
-        self._buffer = history[self.channels].astype(float).tail(self.buffer_size).copy()
+        # Reference detector: only when a threshold is set and the history carries a reference.
+        self.has_reference = self.reference_threshold is not None and all(
+            column in history.columns for column in self.reference_columns.values())
+        columns = list(self.channels)
+        if self.has_reference:
+            for channel, column in self.reference_columns.items():
+                deviation = reference_deviation(history[channel], history[column]).dropna()
+                if len(deviation) < 24:
+                    raise ValueError("Not enough history with reference readings to fit the reference detector")
+                mad = float((deviation - deviation.median()).abs().median())
+                self._reference_scale[channel] = 1.4826 * mad or float(deviation.std()) or 1.0
+            columns += list(self.reference_columns.values())
+            self.buffer_size = max(self.buffer_size, REFERENCE_LOOKBACK + 1)
+
+        self._buffer = history[columns].astype(float).tail(self.buffer_size).copy()
         return self
 
     def threshold_for(self, contamination: float) -> float:
@@ -137,6 +166,14 @@ class AnomalyEngine:
         result["forest_flag"] = result["forest_score"] > self.forest_threshold
         result["anomaly"] = result["z_flag"] | result["forest_flag"]
 
+        if self.has_reference:
+            for channel, column in self.reference_columns.items():
+                deviation = reference_deviation(data_frame[channel], data_frame[column])
+                result[f"ref_{channel}"] = (deviation / self._reference_scale[channel]).loc[result.index]
+            reference_z = result[[f"ref_{c}" for c in self.channels]].abs().max(axis=1)
+            result["reference_flag"] = reference_z > self.reference_threshold
+            result["anomaly"] = result["anomaly"] | result["reference_flag"]
+
         # For forest flags, name the feature furthest outside its normal range.
         result["forest_feature"] = None
         flagged = result["forest_flag"].to_numpy()
@@ -152,6 +189,8 @@ class AnomalyEngine:
             z_hit = scored[f"z_{channel}"].abs() > self.z_score_threshold
             forest_hit = scored["forest_feature"].map(lambda name: isinstance(name, str) and name.startswith(f"{channel}_"))
             by_channel[channel] = z_hit | forest_hit.astype(bool)
+            if self.has_reference:
+                by_channel[channel] |= scored[f"ref_{channel}"].abs() > self.reference_threshold
         return pd.DataFrame(by_channel, index=scored.index)
 
     def process(self, timestamp, values: dict) -> Detection:
@@ -170,6 +209,12 @@ class AnomalyEngine:
                 value = self._buffer[channel].iloc[-1] if len(self._buffer) else np.nan
             reading[channel] = float(value)
 
+        if self.has_reference:
+            # A gap in the reference is not a fault of this sensor: keep it as NaN, raise nothing.
+            for column in self.reference_columns.values():
+                value = values.get(column)
+                reading[column] = float(value) if value is not None else np.nan
+
         self._buffer.loc[timestamp] = reading
         if len(self._buffer) > self.buffer_size:
             self._buffer = self._buffer.iloc[-self.buffer_size:]
@@ -182,6 +227,9 @@ class AnomalyEngine:
             forest_score=scored["forest_score"],
             forest_threshold=self.forest_threshold,
         )
+        if self.has_reference:
+            detection.reference_values = {c: reading[column] for c, column in self.reference_columns.items()}
+            detection.reference_scores = {c: scored[f"ref_{c}"] for c in self.channels}
 
         if missing:
             detection.detectors.append("missing")
@@ -203,6 +251,18 @@ class AnomalyEngine:
             detection.channels.append(channel)
             detection.hits.append(("isolation_forest", channel))
             detection.reasons.append(reason)
+
+        if self.has_reference and scored["reference_flag"]:
+            detection.detectors.append("reference")
+            for channel in self.channels:
+                z = scored[f"ref_{channel}"]
+                if abs(z) > self.reference_threshold:
+                    offset = z * self._reference_scale[channel]
+                    detection.channels.append(channel)
+                    detection.hits.append(("reference", channel))
+                    detection.reasons.append(
+                        f"{channel} has moved {offset:+.1f} away from the reference station "
+                        f"over the last {SMOOTHING_HOURS} hours (z = {z:+.1f})")
 
         detection.channels = list(dict.fromkeys(detection.channels))
         detection.is_anomaly = bool(detection.detectors)
