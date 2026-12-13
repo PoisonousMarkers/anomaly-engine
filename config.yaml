@@ -1,24 +1,37 @@
-data_sources:
-  - name: primary
-    url: "http://localhost:8000/api/data"
-    poll_interval_seconds: 60
+data_source:
+  name: toronto
+  latitude: 43.65
+  longitude: -79.38
+  # replay: stream archived weather at high speed, with sensor faults injected (good for demos)
+  # live:   poll Open-Meteo for the newest hourly reading
+  mode: replay
+  poll_interval_seconds: 60        # live mode
+  replay:
+    start_date: "2025-05-01"
+    end_date: "2025-09-30"
+    warmup_days: 60                # history used to train the detectors before streaming starts
+    readings_per_second: 8
+    inject_faults: true
+    fault_seed: 3
 
 detection:
-  z_score_threshold: 3.0
+  # Thresholds below were chosen on the benchmark's validation split (see README).
+  z_score_threshold: 12.0          # robust z-score of each channel's curvature
   isolation_forest:
-    contamination: 0.05
-    n_estimators: 100
-  window_size: 100
+    contamination: 0.002
+    n_estimators: 200
+  window_size: 100                 # readings in the z-score baseline
 
 alerts:
   enabled: true
-  webhook_url: "http://localhost:8000/api/alerts"
-  cooldown_seconds: 300
+  # Any endpoint that accepts a JSON POST. The default points at the dashboard's own demo receiver.
+  webhook_url: "http://127.0.0.1:8050/api/webhook-demo"
+  cooldown_seconds: 21600          # 6 h per detector and channel, measured in stream time
 
 dashboard:
-  host: "0.0.0.0"
+  host: "127.0.0.1"
   port: 8050
-  refresh_interval_seconds: 5
+  history_points: 720              # readings kept for the charts
 
 logging:
   level: "INFO"

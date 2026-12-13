@@ -2,8 +2,9 @@ pandas
 numpy
 scikit-learn
 fastapi
-uvicorn
-websockets
-plotly
+uvicorn[standard]
 pyyaml
 httpx
+requests
+matplotlib
+pytest

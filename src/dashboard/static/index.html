@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anomaly Engine</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f6f6f4;
+    --surface: #ffffff;
+    --border: #e4e4e0;
+    --grid: #ececea;
+    --text: #191919;
+    --text-2: #666666;
+    --series: #257de0;
+    --series-2: #f47230;
+    --critical: #dc3c3d;
+    --critical-wash: rgba(220, 60, 61, 0.12);
+    --good: #0aac23;
+    --warning: #fbb315;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #111111;
+      --surface: #191919;
+      --border: #2e2e2e;
+      --grid: #2a2a2a;
+      --text: #efefef;
+      --text-2: #9c9c9c;
+      --series: #338ced;
+      --series-2: #e76624;
+      --critical: #eb6263;
+      --critical-wash: rgba(235, 98, 99, 0.18);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--page); color: var(--text);
+    font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 1320px; margin: 0 auto; padding: 24px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
+  .sub { color: var(--text-2); margin-top: 2px; }
+  .status { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border: 1px solid var(--border);
+            border-radius: 999px; background: var(--surface); font-weight: 500; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--text-2); }
+  .status[data-state="running"] .dot { background: var(--good); animation: pulse 1.6s infinite; }
+  .status[data-state="error"] .dot, .status[data-state="disconnected"] .dot { background: var(--critical); }
+  .status[data-state="starting"] .dot { background: var(--warning); }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+  @media (prefers-reduced-motion: reduce) { .dot { animation: none !important; } }
+
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .tile, .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+  .tile { padding: 14px 16px; }
+  .tile .label { color: var(--text-2); font-size: 12.5px; }
+  .tile .value { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .tile .note { color: var(--text-2); font-size: 12.5px; min-height: 18px; }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; align-items: start; }
+  .charts { display: grid; gap: 12px; }
+  .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .panel { padding: 14px 16px 8px; min-width: 0; }
+  .panel h2 { font-size: 14px; margin: 0; font-weight: 600; }
+  .panel .hint { color: var(--text-2); font-size: 12.5px; }
+  .chart { width: 100%; height: 230px; }
+  .chart.small { height: 170px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; color: var(--text-2); font-size: 12.5px; margin: 0 0 12px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .key-line { width: 16px; height: 2px; background: var(--series); }
+  .key-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--critical); }
+  .key-band { width: 16px; height: 10px; background: var(--critical-wash); border-radius: 2px; }
+  .key-dash { width: 16px; border-top: 2px dashed var(--text-2); }
+
+  .feed { padding-bottom: 14px; position: sticky; top: 12px; }
+  .feed ol { list-style: none; margin: 10px 0 0; padding: 0; max-height: 760px; overflow-y: auto; }
+  .feed li { border-top: 1px solid var(--border); padding: 10px 0; }
+  .feed .when { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .feed .tag { display: inline-block; font-size: 11.5px; padding: 1px 7px; border: 1px solid var(--border);
+               border-radius: 999px; color: var(--text-2); margin-left: 6px; }
+  .feed .why { color: var(--text-2); margin-top: 2px; }
+  .feed .empty { color: var(--text-2); padding: 14px 0 4px; border-top: 1px solid var(--border); }
+  @media (max-width: 980px) {
+    .layout { grid-template-columns: 1fr; }
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .scores { grid-template-columns: 1fr; }
+    .feed { position: static; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Anomaly Engine</h1>
+      <div class="sub" id="subtitle">Connecting…</div>
+    </div>
+    <div class="status" id="status" data-state="starting" role="status"><span class="dot"></span><span id="status-text">Starting</span></div>
+  </header>
+
+  <section class="tiles" aria-label="Summary">
+    <div class="tile"><div class="label">Readings processed</div><div class="value" id="t-readings">0</div><div class="note" id="t-latest"></div></div>
+    <div class="tile"><div class="label">Readings flagged</div><div class="value" id="t-anomalies">0</div><div class="note" id="t-rate"></div></div>
+    <div class="tile"><div class="label">Alerts sent</div><div class="value" id="t-alerts">0</div><div class="note" id="t-suppressed"></div></div>
+    <div class="tile" id="tile-faults"><div class="label">Injected faults caught</div><div class="value" id="t-faults">0 of 0</div><div class="note" id="t-faults-note"></div></div>
+  </section>
+
+  <div class="legend" aria-hidden="true">
+    <span><i class="key-line"></i>Reading</span>
+    <span><i class="key-dot"></i>Flagged as anomalous</span>
+    <span id="legend-fault"><i class="key-band"></i>Injected fault (ground truth)</span>
+    <span><i class="key-dash"></i>Detector threshold</span>
+  </div>
+
+  <div class="layout">
+    <div class="charts">
+      <section class="panel"><h2>Temperature</h2><div class="hint">°C</div><div class="chart" id="c-temperature"></div></section>
+      <section class="panel"><h2>Relative humidity</h2><div class="hint">%</div><div class="chart" id="c-relative_humidity"></div></section>
+      <div class="scores">
+        <section class="panel"><h2>Z-score detector</h2><div class="hint">Largest |z| of curvature across channels</div><div class="chart small" id="c-z"></div></section>
+        <section class="panel"><h2>Isolation Forest detector</h2><div class="hint">Anomaly score, higher is more unusual</div><div class="chart small" id="c-forest"></div></section>
+      </div>
+    </div>
+    <aside class="panel feed" aria-label="Alerts">
+      <h2>Alerts</h2>
+      <div class="hint">Newest first. Repeats of the same fault are held back by the cooldown.</div>
+      <ol id="feed"><li class="empty">No alerts yet.</li></ol>
+    </aside>
+  </div>
+</main>
+
+<script>
+const MAX_ALERTS = 60;
+const state = { history: [], alerts: [], faults: [], thresholds: {}, channels: [], limit: 720 };
+const $ = (id) => document.getElementById(id);
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const fmtTime = (iso) => new Date(iso + "Z").toLocaleString("en-CA", { timeZone: "UTC", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) + " UTC";
+const nice = (name) => name.replaceAll("_", " ");
+
+function baseLayout(extra) {
+  return Object.assign({
+    margin: { l: 44, r: 12, t: 8, b: 40 },
+    paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+    font: { family: "ui-sans-serif, system-ui, Segoe UI, sans-serif", size: 12, color: css("--text-2") },
+    xaxis: { gridcolor: css("--grid"), linecolor: css("--border"), zeroline: false, showspikes: true, spikemode: "across", spikethickness: 1, spikecolor: css("--text-2"), spikedash: "solid" },
+    yaxis: { gridcolor: css("--grid"), zeroline: false },
+    showlegend: false, hovermode: "x unified",
+    hoverlabel: { bgcolor: css("--surface"), bordercolor: css("--border"), font: { color: css("--text") } },
+  }, extra || {});
+}
+const plotConfig = { displayModeBar: false, responsive: true };
+
+function drawChannel(channel) {
+  const x = state.history.map((r) => r.timestamp);
+  const y = state.history.map((r) => r.values[channel]);
+  const flagged = state.history.filter((r) => r.is_anomaly && (r.channels.length === 0 || r.channels.includes(channel)));
+  const latest = x.length ? x[x.length - 1] : null;
+  const first = x.length ? x[0] : null;
+  const shapes = [], annotations = [];
+  for (const fault of state.faults) {
+    if (fault.channel !== channel || !latest || fault.start > latest || fault.end < first) continue;
+    const end = fault.end < latest ? fault.end : latest;   // do not reveal how long an ongoing fault will last
+    shapes.push({ type: "rect", xref: "x", yref: "paper", x0: fault.start, x1: end, y0: 0, y1: 1,
+                  fillcolor: css("--critical-wash"), line: { width: end > fault.start ? 0 : 3, color: css("--critical-wash") }, layer: "below" });
+    annotations.push({ x: fault.start, xref: "x", y: 1, yref: "paper", text: fault.kind, showarrow: false, xanchor: "left", yanchor: "top",
+                       font: { size: 11, color: css("--text-2") } });
+  }
+  Plotly.react("c-" + channel, [
+    { x, y, mode: "lines", name: nice(channel), line: { color: css("--series"), width: 2 }, hovertemplate: "%{y:.1f}<extra>" + nice(channel) + "</extra>" },
+    { x: flagged.map((r) => r.timestamp), y: flagged.map((r) => r.values[channel]), mode: "markers", name: "flagged",
+      marker: { color: css("--critical"), size: 9, line: { color: css("--surface"), width: 2 } },
+      text: flagged.map((r) => r.reasons.join("<br>")), hovertemplate: "%{text}<extra>flagged</extra>" },
+  ], baseLayout({ shapes, annotations }), plotConfig);
+}
+
+function drawScore(id, values, threshold, color, label) {
+  const x = state.history.map((r) => r.timestamp);
+  const cap = threshold * 3;
+  const y = values.map((v) => (v === null ? null : Math.min(v, cap)));
+  Plotly.react(id, [
+    { x, y, mode: "lines", name: label, line: { color, width: 2 }, hovertemplate: "%{y:.2f}<extra>" + label + "</extra>" },
+  ], baseLayout({
+    yaxis: { gridcolor: css("--grid"), zeroline: false, range: id === "c-z" ? [0, cap] : null },
+    shapes: threshold ? [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: threshold, y1: threshold, line: { color: css("--text-2"), width: 1.5, dash: "dash" } }] : [],
+  }), plotConfig);
+}
+
+function drawAll() {
+  for (const channel of state.channels) drawChannel(channel);
+  const zMax = state.history.map((r) => {
+    const zs = Object.values(r.z_scores).filter((v) => v !== null).map(Math.abs);
+    // A null z-score next to a z-score alert means it was infinite (flat baseline).
+    return zs.length ? Math.max(...zs) : (r.detectors.includes("z_score") ? Infinity : null);
+  });
+  drawScore("c-z", zMax, state.thresholds.z_score, css("--series"), "max |z|");
+  drawScore("c-forest", state.history.map((r) => r.forest_score), state.thresholds.forest, css("--series-2"), "forest score");
+}
+
+function alertItem(alert) {
+  const li = document.createElement("li");
+  const head = document.createElement("div");
+  const when = document.createElement("span"); when.className = "when"; when.textContent = fmtTime(alert.timestamp);
+  head.appendChild(when);
+  for (const detector of alert.detectors) {
+    const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = nice(detector); head.appendChild(tag);
+  }
+  li.appendChild(head);
+  for (const reason of alert.reasons) {
+    const why = document.createElement("div"); why.className = "why"; why.textContent = nice(reason); li.appendChild(why);
+  }
+  const delivery = document.createElement("div"); delivery.className = "why"; delivery.textContent = "Webhook: " + alert.delivery; li.appendChild(delivery);
+  return li;
+}
+
+function drawFeed() {
+  const feed = $("feed");
+  feed.replaceChildren();
+  if (!state.alerts.length) {
+    const li = document.createElement("li"); li.className = "empty"; li.textContent = "No alerts yet."; feed.appendChild(li); return;
+  }
+  for (const alert of state.alerts.slice(-MAX_ALERTS).reverse()) feed.appendChild(alertItem(alert));
+}
+
+function drawStats(message) {
+  const labels = { starting: "Training detectors", running: "Streaming", finished: "Replay finished", error: "Pipeline error", disconnected: "Disconnected" };
+  $("status").dataset.state = message.status;
+  $("status-text").textContent = labels[message.status] || message.status;
+  const s = message.stats;
+  $("t-readings").textContent = s.readings.toLocaleString();
+  $("t-anomalies").textContent = s.anomalies.toLocaleString();
+  $("t-rate").textContent = s.readings ? (100 * s.anomalies / s.readings).toFixed(1) + "% of readings" : "";
+  $("t-alerts").textContent = s.alerts_sent.toLocaleString();
+  $("t-suppressed").textContent = s.alerts_suppressed ? s.alerts_suppressed + " repeats held back by cooldown" : "";
+  $("t-faults").textContent = s.faults_caught + " of " + s.faults_seen;
+  $("t-faults-note").textContent = s.faults_seen ? "of the faults injected so far" : "";
+  const last = state.history[state.history.length - 1];
+  $("t-latest").textContent = last ? "Latest: " + fmtTime(last.timestamp) : "";
+}
+
+async function loadSnapshot() {
+  const snapshot = await (await fetch("/api/state")).json();
+  Object.assign(state, { history: snapshot.history, alerts: snapshot.alerts, faults: snapshot.faults,
+                         thresholds: snapshot.thresholds, channels: snapshot.channels, limit: snapshot.history_limit });
+  const where = snapshot.source.name ? snapshot.source.name[0].toUpperCase() + snapshot.source.name.slice(1) : "";
+  $("subtitle").textContent = (where ? where + " weather" : "Weather") + " (" + snapshot.source.latitude + ", " + snapshot.source.longitude + ") · " +
+    (snapshot.mode === "replay" ? "accelerated replay of archived data with injected sensor faults" : "live hourly readings");
+  const replay = snapshot.faults.length > 0;
+  $("tile-faults").style.visibility = replay ? "visible" : "hidden";
+  $("legend-fault").style.display = replay ? "" : "none";
+  drawStats(snapshot); drawAll(); drawFeed();
+}
+
+let redrawQueued = false;
+function queueRedraw() {
+  if (redrawQueued) return;
+  redrawQueued = true;
+  requestAnimationFrame(() => { redrawQueued = false; drawAll(); });
+}
+
+function connect() {
+  const socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+  socket.onopen = () => { retryDelay = 1000; loadSnapshot().catch(console.error); };
+  socket.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    // Thresholds and the fault list only exist once training has finished: fetch them then.
+    if (!state.thresholds.forest && message.status !== "starting") { loadSnapshot().catch(console.error); return; }
+    if (message.type === "reading") {
+      // A reading can be in the snapshot and also arrive here: keep the first copy only.
+      const last = state.history[state.history.length - 1];
+      if (last && message.reading.timestamp <= last.timestamp) { drawStats(message); return; }
+      state.history.push(message.reading);
+      if (state.history.length > state.limit) state.history.shift();
+      if (message.alert) {
+        state.alerts.push(message.alert);
+        if (state.alerts.length > MAX_ALERTS) state.alerts.shift();
+        drawFeed();
+      }
+      queueRedraw();
+    }
+    drawStats(message);
+  };
+  socket.onclose = () => {
+    $("status").dataset.state = "disconnected"; $("status-text").textContent = "Disconnected, retrying";
+    setTimeout(connect, retryDelay);
+    retryDelay = Math.min(retryDelay * 2, 30000);
+  };
+}
+let retryDelay = 1000;
+
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawAll);
+connect();
+</script>
+</body>
+</html>

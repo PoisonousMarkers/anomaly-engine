@@ -1,0 +1,496 @@
+{
+  "methods": {
+    "raw_z": {
+      "label": "Z-score on raw values (naive baseline)",
+      "chosen_on_validation": {
+        "z": 2.0
+      },
+      "validation": {
+        "recall": 0.721875,
+        "recall_std": 0.053125,
+        "precision": 0.25724031493156796,
+        "precision_std": 0.01700670494378576,
+        "f1": 0.3790403192475079,
+        "f1_std": 0.02344317764848823,
+        "false_alarms_per_week": 3.2834254143646406,
+        "false_alarms_per_week_std": 0.10151473286060404,
+        "flagged_clean_hours_per_week": 21.730939226519336,
+        "flagged_clean_hours_per_week_std": 0.6629974676229293,
+        "median_delay_hours": 2.75,
+        "recall_by_kind": {
+          "spike": 0.775,
+          "stuck": 0.3875,
+          "noise": 0.8125,
+          "drift": 0.9125
+        }
+      },
+      "test": {
+        "recall": 0.6484375,
+        "recall_std": 0.07117526233706484,
+        "precision": 0.2484848002773128,
+        "precision_std": 0.025915643515776004,
+        "f1": 0.35886221957452064,
+        "f1_std": 0.03600126714117473,
+        "false_alarms_per_week": 3.146195652173913,
+        "false_alarms_per_week_std": 0.1649964555384892,
+        "flagged_clean_hours_per_week": 17.775815217391305,
+        "flagged_clean_hours_per_week_std": 0.8951845467584872,
+        "median_delay_hours": 2.0,
+        "recall_by_kind": {
+          "spike": 0.6625,
+          "stuck": 0.29375,
+          "noise": 0.75625,
+          "drift": 0.88125
+        }
+      }
+    },
+    "z": {
+      "label": "Z-score on curvature",
+      "chosen_on_validation": {
+        "z": 12
+      },
+      "validation": {
+        "recall": 0.434375,
+        "recall_std": 0.058379817788341885,
+        "precision": 0.7848455710955711,
+        "precision_std": 0.06138843623042343,
+        "f1": 0.5571756412304077,
+        "f1_std": 0.057242857807126984,
+        "false_alarms_per_week": 0.17403314917127072,
+        "false_alarms_per_week_std": 0.055372788642505236,
+        "flagged_clean_hours_per_week": 0.25524861878453037,
+        "flagged_clean_hours_per_week_std": 0.0777338445832555,
+        "median_delay_hours": 1.0,
+        "recall_by_kind": {
+          "spike": 0.9375,
+          "stuck": 0.0,
+          "noise": 0.7625,
+          "drift": 0.0375
+        }
+      },
+      "test": {
+        "recall": 0.4375,
+        "recall_std": 0.04419417382415922,
+        "precision": 0.9288424546393317,
+        "precision_std": 0.02843093720831869,
+        "f1": 0.5933071546516477,
+        "f1_std": 0.04137063784190337,
+        "false_alarms_per_week": 0.04945652173913045,
+        "false_alarms_per_week_std": 0.02435971177284236,
+        "flagged_clean_hours_per_week": 0.057065217391304365,
+        "flagged_clean_hours_per_week_std": 0.030671632738092314,
+        "median_delay_hours": 1.0,
+        "recall_by_kind": {
+          "spike": 0.9625,
+          "stuck": 0.0,
+          "noise": 0.7875,
+          "drift": 0.0
+        }
+      }
+    },
+    "forest": {
+      "label": "Isolation Forest",
+      "chosen_on_validation": {
+        "contamination": 0.01,
+        "forest_threshold": 0.5823725341575843
+      },
+      "validation": {
+        "recall": 0.440625,
+        "recall_std": 0.08665890389913782,
+        "precision": 0.42407180313986065,
+        "precision_std": 0.0370314996759412,
+        "f1": 0.43075644254196,
+        "f1_std": 0.059333154148219124,
+        "false_alarms_per_week": 0.7696132596685084,
+        "false_alarms_per_week_std": 0.05852443185245904,
+        "flagged_clean_hours_per_week": 1.5082872928176798,
+        "flagged_clean_hours_per_week_std": 0.0931394055818189,
+        "median_delay_hours": 3.0,
+        "recall_by_kind": {
+          "spike": 0.225,
+          "stuck": 1.0,
+          "noise": 0.3125,
+          "drift": 0.225
+        }
+      },
+      "test": {
+        "recall": 0.3671875,
+        "recall_std": 0.05310201708739509,
+        "precision": 0.5279998069351616,
+        "precision_std": 0.05450093186699985,
+        "f1": 0.4322740441523531,
+        "f1_std": 0.05218232838538847,
+        "false_alarms_per_week": 0.4051630434782608,
+        "false_alarms_per_week_std": 0.05000221521557848,
+        "flagged_clean_hours_per_week": 0.4679347826086957,
+        "flagged_clean_hours_per_week_std": 0.060272204687110885,
+        "median_delay_hours": 4.0,
+        "recall_by_kind": {
+          "spike": 0.1875,
+          "stuck": 1.0,
+          "noise": 0.24375,
+          "drift": 0.0375
+        }
+      }
+    },
+    "combined": {
+      "label": "Combined (either fires)",
+      "chosen_on_validation": {
+        "z": 12,
+        "contamination": 0.002,
+        "forest_threshold": 0.6264008019746354
+      },
+      "validation": {
+        "recall": 0.696875,
+        "recall_std": 0.052384545669500654,
+        "precision": 0.7252556091290463,
+        "precision_std": 0.03506270076068829,
+        "f1": 0.7099663394345935,
+        "f1_std": 0.037942568827085785,
+        "false_alarms_per_week": 0.394475138121547,
+        "false_alarms_per_week_std": 0.06187845303867403,
+        "flagged_clean_hours_per_week": 0.6961325966850829,
+        "flagged_clean_hours_per_week_std": 0.1037733205027527,
+        "median_delay_hours": 2.25,
+        "recall_by_kind": {
+          "spike": 0.9375,
+          "stuck": 1.0,
+          "noise": 0.775,
+          "drift": 0.075
+        }
+      },
+      "test": {
+        "recall": 0.6859375,
+        "recall_std": 0.04684895109551546,
+        "precision": 0.8603474972566447,
+        "precision_std": 0.039758091375311964,
+        "f1": 0.762210921986493,
+        "f1_std": 0.034980116434248774,
+        "false_alarms_per_week": 0.1635869565217391,
+        "false_alarms_per_week_std": 0.04974830315997508,
+        "flagged_clean_hours_per_week": 0.17119565217391308,
+        "flagged_clean_hours_per_week_std": 0.04886773263622604,
+        "median_delay_hours": 2.25,
+        "recall_by_kind": {
+          "spike": 0.9625,
+          "stuck": 0.9625,
+          "noise": 0.79375,
+          "drift": 0.025
+        }
+      }
+    }
+  },
+  "curves": {
+    "raw_z": [
+      {
+        "z": 2.0,
+        "recall": 0.6484375,
+        "precision": 0.2484848002773128,
+        "false_alarms_per_week": 3.146195652173913,
+        "flagged_clean_hours_per_week": 17.775815217391305
+      },
+      {
+        "z": 2.5,
+        "recall": 0.40625,
+        "precision": 0.30957243869174644,
+        "false_alarms_per_week": 1.276358695652174,
+        "flagged_clean_hours_per_week": 5.284239130434782
+      },
+      {
+        "z": 3.0,
+        "recall": 0.2390625,
+        "precision": 0.37210217680496316,
+        "false_alarms_per_week": 0.5269021739130434,
+        "flagged_clean_hours_per_week": 1.4798913043478261
+      },
+      {
+        "z": 3.5,
+        "recall": 0.1171875,
+        "precision": 0.5645436507936508,
+        "false_alarms_per_week": 0.11032608695652177,
+        "flagged_clean_hours_per_week": 0.33668478260869567
+      },
+      {
+        "z": 4.0,
+        "recall": 0.075,
+        "precision": 0.6120833333333332,
+        "false_alarms_per_week": 0.05516304347826088,
+        "flagged_clean_hours_per_week": 0.11983695652173913
+      },
+      {
+        "z": 5.0,
+        "recall": 0.0421875,
+        "precision": 0.6666666666666666,
+        "false_alarms_per_week": 0.017119565217391306,
+        "flagged_clean_hours_per_week": 0.03233695652173914
+      },
+      {
+        "z": 6.0,
+        "recall": 0.0203125,
+        "precision": 0.5555555555555556,
+        "false_alarms_per_week": 0.015217391304347827,
+        "flagged_clean_hours_per_week": 0.015217391304347827
+      }
+    ],
+    "z": [
+      {
+        "z": 4,
+        "recall": 0.753125,
+        "precision": 0.21672855272731964,
+        "false_alarms_per_week": 4.070652173913044,
+        "flagged_clean_hours_per_week": 6.821195652173914
+      },
+      {
+        "z": 5,
+        "recall": 0.6625,
+        "precision": 0.3141143781864562,
+        "false_alarms_per_week": 2.0638586956521743,
+        "flagged_clean_hours_per_week": 3.0453804347826092
+      },
+      {
+        "z": 6,
+        "recall": 0.5796875,
+        "precision": 0.4184227563557493,
+        "false_alarms_per_week": 1.1336956521739132,
+        "flagged_clean_hours_per_week": 1.717663043478261
+      },
+      {
+        "z": 7,
+        "recall": 0.53125,
+        "precision": 0.5540450381555694,
+        "false_alarms_per_week": 0.6086956521739132,
+        "flagged_clean_hours_per_week": 0.8426630434782609
+      },
+      {
+        "z": 8,
+        "recall": 0.509375,
+        "precision": 0.6782116590306245,
+        "false_alarms_per_week": 0.35,
+        "flagged_clean_hours_per_week": 0.5078804347826088
+      },
+      {
+        "z": 9,
+        "recall": 0.4859375,
+        "precision": 0.812199302053993,
+        "false_alarms_per_week": 0.15978260869565217,
+        "flagged_clean_hours_per_week": 0.23206521739130434
+      },
+      {
+        "z": 10,
+        "recall": 0.46875,
+        "precision": 0.8704382492890368,
+        "false_alarms_per_week": 0.10271739130434783,
+        "flagged_clean_hours_per_week": 0.13885869565217396
+      },
+      {
+        "z": 12,
+        "recall": 0.4375,
+        "precision": 0.9288424546393317,
+        "false_alarms_per_week": 0.04945652173913045,
+        "flagged_clean_hours_per_week": 0.057065217391304365
+      },
+      {
+        "z": 14,
+        "recall": 0.4015625,
+        "precision": 0.9415302396262147,
+        "false_alarms_per_week": 0.03423913043478262,
+        "flagged_clean_hours_per_week": 0.03423913043478262
+      },
+      {
+        "z": 16,
+        "recall": 0.3546875,
+        "precision": 0.9415743570155334,
+        "false_alarms_per_week": 0.028532608695652172,
+        "flagged_clean_hours_per_week": 0.028532608695652172
+      },
+      {
+        "z": 20,
+        "recall": 0.2453125,
+        "precision": 0.9875,
+        "false_alarms_per_week": 0.0038043478260869567,
+        "flagged_clean_hours_per_week": 0.0038043478260869567
+      },
+      {
+        "z": 25,
+        "recall": 0.1671875,
+        "precision": 1.0,
+        "false_alarms_per_week": 0.0,
+        "flagged_clean_hours_per_week": 0.0
+      }
+    ],
+    "forest": [
+      {
+        "contamination": 0.05,
+        "forest_threshold": 0.5180698948177158,
+        "recall": 0.8015625,
+        "precision": 0.27407178273071153,
+        "false_alarms_per_week": 3.049184782608696,
+        "flagged_clean_hours_per_week": 4.66983695652174
+      },
+      {
+        "contamination": 0.03,
+        "forest_threshold": 0.5395125450516375,
+        "recall": 0.6421875,
+        "precision": 0.3735093412837588,
+        "false_alarms_per_week": 1.4741847826086958,
+        "flagged_clean_hours_per_week": 2.3358695652173913
+      },
+      {
+        "contamination": 0.02,
+        "forest_threshold": 0.5544540862580549,
+        "recall": 0.5390625,
+        "precision": 0.420252594805543,
+        "false_alarms_per_week": 0.9605978260869567,
+        "flagged_clean_hours_per_week": 1.4722826086956522
+      },
+      {
+        "contamination": 0.01,
+        "forest_threshold": 0.5823725341575843,
+        "recall": 0.3671875,
+        "precision": 0.5279998069351616,
+        "false_alarms_per_week": 0.4051630434782608,
+        "flagged_clean_hours_per_week": 0.4679347826086957
+      },
+      {
+        "contamination": 0.007,
+        "forest_threshold": 0.5963935508824054,
+        "recall": 0.3234375,
+        "precision": 0.6342417852615221,
+        "false_alarms_per_week": 0.2301630434782609,
+        "flagged_clean_hours_per_week": 0.23206521739130434
+      },
+      {
+        "contamination": 0.005,
+        "forest_threshold": 0.6060136899598213,
+        "recall": 0.303125,
+        "precision": 0.7316830963154493,
+        "false_alarms_per_week": 0.13695652173913048,
+        "flagged_clean_hours_per_week": 0.13885869565217396
+      },
+      {
+        "contamination": 0.003,
+        "forest_threshold": 0.6187889917481652,
+        "recall": 0.28125,
+        "precision": 0.7393608352431882,
+        "false_alarms_per_week": 0.12744565217391307,
+        "flagged_clean_hours_per_week": 0.12744565217391307
+      },
+      {
+        "contamination": 0.002,
+        "forest_threshold": 0.6264008019746354,
+        "recall": 0.259375,
+        "precision": 0.7737739221562752,
+        "false_alarms_per_week": 0.11413043478260872,
+        "flagged_clean_hours_per_week": 0.11413043478260872
+      },
+      {
+        "contamination": 0.001,
+        "forest_threshold": 0.6441673307011427,
+        "recall": 0.1859375,
+        "precision": 0.9211886724386724,
+        "false_alarms_per_week": 0.02472826086956522,
+        "flagged_clean_hours_per_week": 0.02472826086956522
+      },
+      {
+        "contamination": 0.0005,
+        "forest_threshold": 0.6546263123732651,
+        "recall": 0.15,
+        "precision": 1.0,
+        "false_alarms_per_week": 0.0,
+        "flagged_clean_hours_per_week": 0.0
+      }
+    ]
+  },
+  "configured": {
+    "params": {
+      "z": 12.0,
+      "contamination": 0.002,
+      "forest_threshold": 0.6264008019746354
+    },
+    "test": {
+      "recall": 0.6859375,
+      "recall_std": 0.04684895109551546,
+      "precision": 0.8603474972566447,
+      "precision_std": 0.039758091375311964,
+      "f1": 0.762210921986493,
+      "f1_std": 0.034980116434248774,
+      "false_alarms_per_week": 0.1635869565217391,
+      "false_alarms_per_week_std": 0.04974830315997508,
+      "flagged_clean_hours_per_week": 0.17119565217391308,
+      "flagged_clean_hours_per_week_std": 0.04886773263622604,
+      "median_delay_hours": 2.25,
+      "recall_by_kind": {
+        "spike": 0.9625,
+        "stuck": 0.9625,
+        "noise": 0.79375,
+        "drift": 0.025
+      }
+    }
+  },
+  "spike_sensitivity": {
+    "sizes_deg_c": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      8,
+      10
+    ],
+    "recall": {
+      "z": [
+        0.0,
+        0.125,
+        0.625,
+        0.95,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "forest": [
+        0.0,
+        0.025,
+        0.075,
+        0.075,
+        0.15,
+        0.175,
+        0.2,
+        0.25
+      ],
+      "combined": [
+        0.0,
+        0.125,
+        0.625,
+        0.95,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "protocol": {
+    "location": {
+      "latitude": 43.65,
+      "longitude": -79.38
+    },
+    "train": [
+      "2024-01-01 00:00:00",
+      "2024-12-31 23:00:00"
+    ],
+    "validation": [
+      "2025-01-01 00:00:00",
+      "2025-06-30 23:00:00"
+    ],
+    "test": [
+      "2025-07-01 00:00:00",
+      "2025-12-31 23:00:00"
+    ],
+    "events_per_run": 32,
+    "validation_runs": 10,
+    "test_runs": 20,
+    "test_events_total": 640
+  }
+}
