@@ -22,12 +22,12 @@ data_source:
 
 detection:
   # Thresholds below were chosen on the benchmark's validation split (see README).
-  z_score_threshold: 12.0          # robust z-score of each channel's curvature
+  z_score_threshold: 14.0          # robust z-score of each channel's curvature
   isolation_forest:
     contamination: 0.002
     n_estimators: 200
   window_size: 100                 # readings in the z-score baseline
-  reference_threshold: 6.0         # robust z of the 12-hour drift away from the reference station
+  reference_threshold: 7.0         # robust z of the 12-hour drift away from the reference station
 
 alerts:
   enabled: true

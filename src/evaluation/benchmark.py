@@ -20,7 +20,7 @@ from src.detection.engine import AnomalyEngine
 from src.detection.zscore import rolling_zscore
 from src.evaluation.metrics import evaluate_flags
 from src.ingestion.faults import FAULT_KINDS, apply_fault, inject_faults, FaultEvent
-from src.ingestion.weather import CHANNELS, fetch_weather_history
+from src.ingestion.weather import CHANNELS, fetch_weather_history, join_reference
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 EVENTS_PER_KIND = 8
@@ -31,13 +31,19 @@ WARMUP = 200  # rows at the start of a split left clean so every detector is war
 RAW_Z_GRID = [2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0]
 Z_GRID = [4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 20, 25]
 CONTAMINATION_GRID = [0.05, 0.03, 0.02, 0.01, 0.007, 0.005, 0.003, 0.002, 0.001, 0.0005]
+REFERENCE_GRID = [3, 4, 5, 6, 7, 8, 10, 12, 15]
 SPIKE_SIZES = [1, 2, 3, 4, 5, 6, 8, 10]  # deg C
 
 METHODS = {
     "raw_z": "Z-score on raw values (naive baseline)",
     "z": "Z-score on curvature",
     "forest": "Isolation Forest",
-    "combined": "Combined (either fires)",
+    "combined": "Z-score + Isolation Forest",
+}
+# Added when the config names a reference station.
+REFERENCE_METHODS = {
+    "reference": "Reference comparison",
+    "combined_ref": "All three combined",
 }
 
 
@@ -51,11 +57,14 @@ def score_run(engine: AnomalyEngine, faulty: pd.DataFrame, window: int) -> dict:
     raw = pd.concat(
         [rolling_zscore(faulty[c], window, robust=False).abs() for c in engine.channels], axis=1
     ).max(axis=1)
-    return {
+    scores = {
         "raw_z": raw.to_numpy(),
         "z": scored[[f"z_{c}" for c in engine.channels]].abs().max(axis=1).to_numpy(),
         "forest": scored["forest_score"].to_numpy(),
     }
+    if engine.has_reference:
+        scores["reference"] = scored[[f"ref_{c}" for c in engine.channels]].abs().max(axis=1).to_numpy()
+    return scores
 
 
 def make_runs(engine, split, seeds, window):
@@ -74,7 +83,12 @@ def flags_for(scores: dict, method: str, params: dict) -> np.ndarray:
             return scores["z"] > params["z"]
         if method == "forest":
             return scores["forest"] > params["forest_threshold"]
-        return (scores["z"] > params["z"]) | (scores["forest"] > params["forest_threshold"])
+        if method == "reference":
+            return scores["reference"] > params["reference"]
+        flags = (scores["z"] > params["z"]) | (scores["forest"] > params["forest_threshold"])
+        if method == "combined_ref":
+            flags = flags | (scores["reference"] > params["reference"])
+        return flags
 
 
 def summarise(runs, method, params) -> dict:
@@ -104,11 +118,20 @@ def candidate_params(engine, method):
     forest = [{"contamination": c, "forest_threshold": engine.threshold_for(c)} for c in CONTAMINATION_GRID]
     if method == "forest":
         return forest
-    return [{"z": z, **f} for z in Z_GRID for f in forest]
+    if method == "reference":
+        return [{"reference": r} for r in REFERENCE_GRID]
+    pairs = [{"z": z, **f} for z in Z_GRID for f in forest]
+    if method == "combined":
+        return pairs
+    return [{**pair, "reference": r} for pair in pairs for r in REFERENCE_GRID]
 
 
 def spike_sensitivity(engine, test, operating_points, window, per_size=40) -> dict:
-    """Recall on temperature spikes of a fixed size, to show where detection starts."""
+    """
+    Recall on temperature spikes of a fixed size, to show where detection starts.
+    "combined" is the shipped configuration: all three detectors when there is a reference.
+    """
+    shipped = "combined_ref" if "combined_ref" in operating_points else "combined"
     slot = (len(test) - WARMUP) // per_size
     result = {method: [] for method in ("z", "forest", "combined")}
     for size in SPIKE_SIZES:
@@ -122,7 +145,8 @@ def spike_sensitivity(engine, test, operating_points, window, per_size=40) -> di
             events.append(apply_fault(faulty, "spike", "temperature", start, 1, rng, magnitude=sign * size))
         scores = score_run(engine, faulty, window)
         for method in result:
-            flags = flags_for(scores, method, operating_points[method])
+            name = shipped if method == "combined" else method
+            flags = flags_for(scores, name, operating_points[name])
             result[method].append(evaluate_flags(flags, events)["recall"])
     return {"sizes_deg_c": SPIKE_SIZES, "recall": result}
 
@@ -134,10 +158,19 @@ def run_benchmark(config: dict, output_dir: str | Path = ROOT / "results") -> di
 
     data = fetch_weather_history(source["latitude"], source["longitude"], "2024-01-01", "2025-12-31",
                                  cache_path=ROOT / "data" / "benchmark_2024_2025.csv")
+    reference = source.get("reference")
+    methods = dict(METHODS)
+    if reference:
+        data = join_reference(data, fetch_weather_history(
+            reference["latitude"], reference["longitude"], "2024-01-01", "2025-12-31",
+            cache_path=ROOT / "data" / "benchmark_reference_2024_2025.csv"))
+        methods.update(REFERENCE_METHODS)
     train, validation, test = split_data(data)
 
+    # The reference threshold given here only switches the detector on; the grid below sets it.
     engine = AnomalyEngine(CHANNELS, window_size=window,
-                           n_estimators=detection["isolation_forest"]["n_estimators"]).fit(train)
+                           n_estimators=detection["isolation_forest"]["n_estimators"],
+                           reference_threshold=REFERENCE_GRID[0] if reference else None).fit(train)
 
     print("Scoring validation runs...")
     validation_runs = make_runs(engine, validation, VALIDATION_SEEDS, window)
@@ -146,17 +179,17 @@ def run_benchmark(config: dict, output_dir: str | Path = ROOT / "results") -> di
 
     results = {"methods": {}, "curves": {}}
     operating_points = {}
-    for method in METHODS:
+    for method in methods:
         candidates = candidate_params(engine, method)
         best = max(candidates, key=lambda p: summarise(validation_runs, method, p)["f1"])
         operating_points[method] = best
         results["methods"][method] = {
-            "label": METHODS[method],
+            "label": methods[method],
             "chosen_on_validation": best,
             "validation": summarise(validation_runs, method, best),
             "test": summarise(test_runs, method, best),
         }
-        if method != "combined":
+        if not method.startswith("combined"):
             results["curves"][method] = [
                 {**params, **{k: v for k, v in summarise(test_runs, method, params).items()
                               if k in ("recall", "false_alarms_per_week", "precision",
@@ -164,7 +197,7 @@ def run_benchmark(config: dict, output_dir: str | Path = ROOT / "results") -> di
                 for params in candidates
             ]
         test_summary = results["methods"][method]["test"]
-        print(f"{METHODS[method]:42s} {best}  test: recall={test_summary['recall']:.2f} "
+        print(f"{methods[method]:42s} {best}  test: recall={test_summary['recall']:.2f} "
               f"precision={test_summary['precision']:.2f} f1={test_summary['f1']:.2f} "
               f"false alarms/week={test_summary['false_alarms_per_week']:.2f}")
 
@@ -174,11 +207,17 @@ def run_benchmark(config: dict, output_dir: str | Path = ROOT / "results") -> di
         "contamination": detection["isolation_forest"]["contamination"],
         "forest_threshold": engine.threshold_for(detection["isolation_forest"]["contamination"]),
     }
-    results["configured"] = {"params": configured, "test": summarise(test_runs, "combined", configured)}
+    shipped = "combined"
+    if reference and detection.get("reference_threshold") is not None:
+        configured["reference"] = detection["reference_threshold"]
+        shipped = "combined_ref"
+    results["configured"] = {"method": shipped, "params": configured,
+                             "test": summarise(test_runs, shipped, configured)}
 
     results["spike_sensitivity"] = spike_sensitivity(engine, test, operating_points, window)
     results["protocol"] = {
         "location": {"latitude": source["latitude"], "longitude": source["longitude"]},
+        "reference": reference,
         "train": [str(train.index[0]), str(train.index[-1])],
         "validation": [str(validation.index[0]), str(validation.index[-1])],
         "test": [str(test.index[0]), str(test.index[-1])],
